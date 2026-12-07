@@ -31,3 +31,45 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Environment Variables ###
+.env
+.env.*
+!.env.example
+
+### Local Spring Config Overrides ###
+application-local.properties
+application-local.yml
+application-dev.properties
+application-dev.yml
+application-secret.properties
+application-secret.yml
+
+### Local Embedded Databases & Logs ###
+*.db
+*.sqlite
+*.sqlite3
+*.h2.db
+*.mv.db
+*.trace.db
+*.log
+logs/
+
+### Certificates & Keys ###
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+
+### OS Files ###
+.DS_Store
+Thumbs.db
+desktop.ini
+
+application-*secret*.properties
+application-*secret*.yml
+application-*local*.properties
+application-*local*.yml
