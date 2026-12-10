@@ -3,6 +3,7 @@ package com.anwar.digibankapi.service;
 import com.anwar.digibankapi.dto.AuthResponse;
 import com.anwar.digibankapi.dto.ClientSignupRequest;
 import com.anwar.digibankapi.dto.EmployeeSignupRequest;
+import com.anwar.digibankapi.dto.LoginRequest;
 import com.anwar.digibankapi.exception.DuplicateResourceException;
 import com.anwar.digibankapi.exception.InvalidOperationException;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class AuthService {
@@ -149,4 +151,56 @@ public class AuthService {
         }
 
     }
+
+    // UNIFIED LOGIN (Checks Employee first, then Client)
+    public AuthResponse login(LoginRequest request) {
+        String userId = request.userId().trim();
+
+        // Check Employee Credentials
+        String empSql = """
+                SELECT ec.employee_id, ec.emp_password_hash, ec.role, ed.employee_name
+                FROM employee_credentials ec
+                JOIN employee_details ed ON ec.employee_id = ed.employee_id
+                WHERE LOWER(ec.employee_id) = LOWER(?)
+                """;
+        List<Map<String,Object>> empRows = jdbcTemplate.queryForList(empSql, userId);
+        if (!empRows.isEmpty()) {
+            Map<String, Object> emp = empRows.get(0);
+            String storedHash = (String) emp.get("emp_password_hash");
+            if (!passwordEncoder.matches(request.password(), storedHash)) {
+                throw new InvalidOperationException("Invalid Employee ID or Password.");
+            }
+            return new AuthResponse(
+                    (String) emp.get("employee_id"),
+                    (String) emp.get("employee_name"),
+                    (String) emp.get("role"),
+                    "Employee login successful."
+            );
+        }
+
+        // Check Client Credentials
+        String clientSql = """
+                SELECT cc.account_number, cc.client_password_hash, cc.role, cd.client_name
+                FROM client_credentials cc
+                JOIN client_details cd ON cc.account_number = cd.account_number
+                WHERE cc.account_number = ?
+                """;
+        List<Map<String,Object>> clientRows = jdbcTemplate.queryForList(clientSql, userId);
+        if (!clientRows.isEmpty()) {
+            Map<String, Object> client = clientRows.get(0);
+            String storedHash = (String) client.get("client_password_hash");
+            if (!passwordEncoder.matches(request.password(), storedHash)) {
+                throw new InvalidOperationException("Invalid Account Number or Password.");
+            }
+            return new AuthResponse(
+                    (String) client.get("account_number"),
+                    (String) client.get("client_name"),
+                    (String) client.get("role"),
+                    "Client login successful."
+            );
+        }
+
+        throw new InvalidOperationException("Invalid User ID or Password.");
+    }
+
 }
