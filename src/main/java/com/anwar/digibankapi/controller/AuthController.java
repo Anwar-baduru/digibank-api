@@ -1,6 +1,7 @@
 package com.anwar.digibankapi.controller;
 
 import com.anwar.digibankapi.dto.AuthResponse;
+import com.anwar.digibankapi.dto.ClientSignupRequest;
 import com.anwar.digibankapi.dto.EmployeeSignupRequest;
 import com.anwar.digibankapi.service.AuthService;
 import jakarta.validation.Valid;
@@ -23,4 +24,11 @@ public class AuthController {
     public ResponseEntity<AuthResponse> registerEmployee(@Valid @RequestBody EmployeeSignupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerEmployee(request));
     }
+
+    @PostMapping("/client/signup")
+    public ResponseEntity<AuthResponse> registerClient(@Valid @RequestBody ClientSignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerClient(request));
+    }
+
+
 }

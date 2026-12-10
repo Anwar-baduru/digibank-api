@@ -1,12 +1,16 @@
 package com.anwar.digibankapi.service;
 
 import com.anwar.digibankapi.dto.AuthResponse;
+import com.anwar.digibankapi.dto.ClientSignupRequest;
 import com.anwar.digibankapi.dto.EmployeeSignupRequest;
 import com.anwar.digibankapi.exception.DuplicateResourceException;
 import com.anwar.digibankapi.exception.InvalidOperationException;
+import com.anwar.digibankapi.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,5 +88,65 @@ public class AuthService {
 
         int lastNum = Integer.parseInt(latest.get(0).substring(3));
         return String.format("Emp%02d", lastNum + 1);
+    }
+
+    @Transactional
+    public AuthResponse registerClient(ClientSignupRequest request)
+    {
+        String clientName = verifyAccountAndPhoneNumber(request.accountNumber(),request.phoneNumber());
+
+        // otp verification call need to be done here
+
+        String encodedPassword = passwordEncoder.encode(request.password());
+        String encodedPin = passwordEncoder.encode(request.pin());
+        String role = "ROLE_USER";
+
+        String sql = "INSERT INTO client_credentials (account_number, client_password_hash, pin_hash, role) VALUES (?, ?, ?, ?)";
+        jdbcTemplate.update(sql, request.accountNumber().trim(), encodedPassword, encodedPin, role);
+
+        return new AuthResponse(
+                request.accountNumber().trim(),
+                clientName,
+                role,
+                "Online banking registration successful for account " + request.accountNumber() + ". Please login."
+        );
+
+    }
+
+    private record ClientContact(String name, String phoneNumber) {}
+
+    private String verifyAccountAndPhoneNumber(String accountNumber,String phoneNumber) {
+
+        // Prevent duplicate online registration for the same account
+        Integer existingCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM client_credentials WHERE account_number = ?",
+                Integer.class,
+                accountNumber.trim()
+        );
+        if (existingCount != null && existingCount > 0) {
+            throw new DuplicateResourceException("It looks like a login profile already exists for account " + accountNumber + ". Please sign in instead.");
+        }
+
+        // to verify if the particular phone number is connected to the particular account
+        String sql = "SELECT client_name, client_phone_number FROM client_details WHERE account_number = ?";
+
+        RowMapper<ClientContact> rowMapper = (rs, rowNum) -> new ClientContact(
+                rs.getString("client_name"),
+                rs.getString("client_phone_number")
+        );
+
+        try{
+            ClientContact client = jdbcTemplate.queryForObject(sql, rowMapper, accountNumber.trim());
+
+            if (!client.phoneNumber().equals(phoneNumber.trim()))
+            {
+                throw new InvalidOperationException("Incorrect account number or phone number.");
+            }
+            return client.name();
+        }catch (EmptyResultDataAccessException ex)
+        {
+            throw new ResourceNotFoundException("Invalid account number.Couldn’t find this account");
+        }
+
     }
 }
