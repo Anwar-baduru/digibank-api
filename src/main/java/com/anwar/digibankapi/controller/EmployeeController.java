@@ -1,8 +1,6 @@
 package com.anwar.digibankapi.controller;
 
-import com.anwar.digibankapi.dto.BranchRequest;
-import com.anwar.digibankapi.dto.BranchResponse;
-import com.anwar.digibankapi.dto.OpenAccountRequest;
+import com.anwar.digibankapi.dto.*;
 import com.anwar.digibankapi.model.Branch;
 import com.anwar.digibankapi.model.ClientAccount;
 import com.anwar.digibankapi.service.BranchService;
@@ -52,5 +50,10 @@ public class EmployeeController {
     @GetMapping("/accounts")
     public ResponseEntity<List<ClientAccount>> getAccountsByType(@RequestParam String type) {
         return ResponseEntity.ok(accountService.getAccountsByType(type));
+    }
+
+    @PostMapping("/accounts/deposit")
+    public ResponseEntity<DepositResponse> depositAmount(@Valid @RequestBody DepositRequest request) {
+        return ResponseEntity.ok(accountService.depositAmount(request));
     }
 }

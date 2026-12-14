@@ -1,5 +1,7 @@
 package com.anwar.digibankapi.service;
 
+import com.anwar.digibankapi.dto.DepositRequest;
+import com.anwar.digibankapi.dto.DepositResponse;
 import com.anwar.digibankapi.dto.OpenAccountRequest;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
 import com.anwar.digibankapi.model.ClientAccount;
@@ -9,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.List;
 
@@ -100,5 +103,34 @@ public class EmployeeAccountService {
             throw new ResourceNotFoundException("No accounts found for account type: " + accountType);
         }
         return accounts;
+    }
+
+    // to deposit amount to the client account
+    @Transactional
+    public DepositResponse depositAmount(DepositRequest request) {
+        String accountNumber = request.accountNumber().trim();
+        BigDecimal amount = request.amount();
+
+        String updateSql = "UPDATE client_details SET balance_amount = balance_amount + ? WHERE account_number = ?";
+        int rows = jdbcTemplate.update(updateSql, amount, accountNumber);
+        if (rows == 0)
+        {
+            throw new ResourceNotFoundException("Account number " + accountNumber + " not found.");
+        }
+
+        String ledgerSql = "INSERT INTO transaction_ledger (account_number, transaction_details) VALUES (?, ?)";
+        jdbcTemplate.update(ledgerSql, accountNumber, "Deposited amount: " + amount);
+
+        BigDecimal updatedBalance = jdbcTemplate.queryForObject(
+                "SELECT balance_amount FROM client_details WHERE account_number = ?",
+                BigDecimal.class,
+                accountNumber
+        );
+
+        return new DepositResponse(
+                accountNumber,
+                updatedBalance,
+                "Amount " + amount + " deposited successfully."
+        );
     }
 }
