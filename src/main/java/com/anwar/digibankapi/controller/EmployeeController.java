@@ -44,4 +44,13 @@ public class EmployeeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(accountService.openAccount(request));
     }
 
+    @GetMapping("/accounts/{accountNumber}")
+    public ResponseEntity<ClientAccount> getAccountByNumber(@PathVariable String accountNumber) {
+        return ResponseEntity.ok(accountService.getAccountByNumber(accountNumber));
+    }
+
+    @GetMapping("/accounts")
+    public ResponseEntity<List<ClientAccount>> getAccountsByType(@RequestParam String type) {
+        return ResponseEntity.ok(accountService.getAccountsByType(type));
+    }
 }

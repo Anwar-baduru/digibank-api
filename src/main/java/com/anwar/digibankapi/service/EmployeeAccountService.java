@@ -4,13 +4,33 @@ import com.anwar.digibankapi.dto.OpenAccountRequest;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
 import com.anwar.digibankapi.model.ClientAccount;
 import com.anwar.digibankapi.util.AccountNumberGenerator;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.util.List;
 
 public class EmployeeAccountService {
 
     private final JdbcTemplate  jdbcTemplate;
     private final AccountNumberGenerator accountNumberGenerator;
+
+    private final RowMapper<ClientAccount> accountRowMapper = (rs, rowNum) ->{
+        Timestamp ts = rs.getTimestamp("created_at");
+        return new ClientAccount(
+                rs.getString("account_number"),
+                rs.getString("client_name"),
+                rs.getString("client_phone_number"),
+                rs.getString("client_address"),
+                rs.getString("acc_type"),
+                rs.getBigDecimal("balance_amount"),
+                rs.getString("created_by"),
+                ts != null ? ts.toLocalDateTime() : null
+        );
+
+    };
 
     public EmployeeAccountService(JdbcTemplate jdbcTemplate, AccountNumberGenerator accountNumberGenerator) {
         this.jdbcTemplate = jdbcTemplate;
@@ -62,6 +82,23 @@ public class EmployeeAccountService {
         return getAccountByNumber(accountNumber);
     }
 
+    // to get account details by account number
     public ClientAccount getAccountByNumber(String accountNumber) {
+        String sql = "SELECT * FROM client_details WHERE account_number = ?";
+        try {
+            return jdbcTemplate.queryForObject(sql, accountRowMapper, accountNumber.trim());
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Account number " + accountNumber + " not found.");
+        }
+    }
+
+    // to get accounts filter by account type
+    public List<ClientAccount> getAccountsByType(String accountType) {
+        String sql = "SELECT * FROM client_details WHERE UPPER(acc_type) = UPPER(?) ORDER BY created_at DESC";
+        List<ClientAccount> accounts = jdbcTemplate.query(sql, accountRowMapper, accountType.trim());
+        if (accounts.isEmpty()) {
+            throw new ResourceNotFoundException("No accounts found for account type: " + accountType);
+        }
+        return accounts;
     }
 }
