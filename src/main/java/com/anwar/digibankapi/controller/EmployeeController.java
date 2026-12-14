@@ -2,8 +2,11 @@ package com.anwar.digibankapi.controller;
 
 import com.anwar.digibankapi.dto.BranchRequest;
 import com.anwar.digibankapi.dto.BranchResponse;
+import com.anwar.digibankapi.dto.OpenAccountRequest;
 import com.anwar.digibankapi.model.Branch;
+import com.anwar.digibankapi.model.ClientAccount;
 import com.anwar.digibankapi.service.BranchService;
+import com.anwar.digibankapi.service.EmployeeAccountService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +19,12 @@ import java.util.List;
 public class EmployeeController {
 
     private final BranchService branchService;
+    private final EmployeeAccountService accountService;
 
-    public EmployeeController(BranchService branchService) {
+    public EmployeeController(BranchService branchService, EmployeeAccountService accountService)
+    {
         this.branchService = branchService;
+        this.accountService = accountService;
     }
 
     @PostMapping("/branches")
@@ -31,6 +37,11 @@ public class EmployeeController {
     @GetMapping("/branches")
     public ResponseEntity<List<Branch>> getAllBranches() {
         return ResponseEntity.ok(branchService.getAllBranches());
+    }
+
+    @PostMapping("/accounts")
+    public ResponseEntity<ClientAccount> openAccount(@Valid @RequestBody OpenAccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(accountService.openAccount(request));
     }
 
 }
