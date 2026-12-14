@@ -133,4 +133,16 @@ public class EmployeeAccountService {
                 "Amount " + amount + " deposited successfully."
         );
     }
+
+    // to delete a client account
+    @Transactional
+    public void deleteAccount(String accountNumber) {
+        String sql = "DELETE FROM client_details WHERE account_number = ?";
+        int rows = jdbcTemplate.update(sql, accountNumber.trim());
+        if (rows == 0)
+        {
+            throw new ResourceNotFoundException("Account number " + accountNumber + " not found.");
+        }
+    }
+
 }

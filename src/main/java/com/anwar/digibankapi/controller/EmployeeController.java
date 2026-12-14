@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/employee")
@@ -55,5 +56,11 @@ public class EmployeeController {
     @PostMapping("/accounts/deposit")
     public ResponseEntity<DepositResponse> depositAmount(@Valid @RequestBody DepositRequest request) {
         return ResponseEntity.ok(accountService.depositAmount(request));
+    }
+
+    @DeleteMapping("/accounts/{accountNumber}")
+    public ResponseEntity<Map<String,String>> deleteAccount(@PathVariable String accountNumber) {
+        accountService.deleteAccount(accountNumber);
+        return ResponseEntity.ok(Map.of("message", "Account " + accountNumber + " deleted successfully."));
     }
 }
