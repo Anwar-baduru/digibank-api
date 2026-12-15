@@ -1,6 +1,7 @@
 package com.anwar.digibankapi.controller;
 
 import com.anwar.digibankapi.dto.BalanceResponse;
+import com.anwar.digibankapi.dto.MiniStatementResponse;
 import com.anwar.digibankapi.dto.TransferRequest;
 import com.anwar.digibankapi.dto.TransferResponse;
 import com.anwar.digibankapi.service.ClientService;
@@ -27,6 +28,11 @@ public class ClientController {
     @PostMapping("/transfer")
     public ResponseEntity<TransferResponse> transferAmount(@Valid @RequestBody TransferRequest request) {
         return ResponseEntity.ok(clientService.transferAmount(request));
+    }
+
+    @GetMapping("/{accountNumber}/statement")
+    public ResponseEntity<MiniStatementResponse> getMiniStatement(@PathVariable String accountNumber) {
+        return ResponseEntity.ok(clientService.getMiniStatement(accountNumber));
     }
 
 }

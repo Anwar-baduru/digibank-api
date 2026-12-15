@@ -1,11 +1,13 @@
 package com.anwar.digibankapi.service;
 
 import com.anwar.digibankapi.dto.BalanceResponse;
+import com.anwar.digibankapi.dto.MiniStatementResponse;
 import com.anwar.digibankapi.dto.TransferRequest;
 import com.anwar.digibankapi.dto.TransferResponse;
 import com.anwar.digibankapi.exception.InsufficientBalanceException;
 import com.anwar.digibankapi.exception.InvalidOperationException;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
+import com.anwar.digibankapi.model.TransactionInfo;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -14,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.util.List;
 
 @Service
 public class ClientService {
@@ -36,6 +40,15 @@ public class ClientService {
             rs.getString("client_name"),
             rs.getBigDecimal("balance_amount")
     );
+
+    private final RowMapper<TransactionInfo> ledgerRowMapper = (rs, rowNum) -> {
+        Timestamp ts = rs.getTimestamp("timestamp");
+        return new TransactionInfo(
+                rs.getInt("id"),
+                rs.getString("transaction_details"),
+                ts != null ? ts.toLocalDateTime() : null
+        );
+    };
 
     public ClientService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -127,6 +140,31 @@ public class ClientService {
                 receiver.clientName(),
                 amount,
                 updatedSenderBalance
+        );
+
+    }
+
+    // MINI STATEMENT (Current Balance + Last 10 Transactions)
+    public MiniStatementResponse getMiniStatement(String accountNumber)
+    {
+        String normalizedAccount = accountNumber.trim();
+
+        AccountInfo account = fetchAccountInfo(normalizedAccount, "Account number " + normalizedAccount + " not found.");
+
+        String sql = """
+                SELECT id, transaction_details, timestamp
+                FROM transaction_ledger
+                WHERE account_number = ?
+                ORDER BY timestamp DESC, id DESC
+                LIMIT 10
+                """;
+        List<TransactionInfo> recentTransactions = jdbcTemplate.query(sql, ledgerRowMapper, normalizedAccount);
+
+        return new MiniStatementResponse(
+                normalizedAccount,
+                account.clientName(),
+                account.balanceAmount(),
+                recentTransactions
         );
 
     }
