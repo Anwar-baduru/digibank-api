@@ -13,7 +13,7 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(InvalidOperationException.class)
+    @ExceptionHandler({InvalidOperationException.class, InsufficientBalanceException.class})
     public ResponseEntity<ApiErrorResponse> handleBadRequest(RuntimeException ex)
     {
         ApiErrorResponse body = new ApiErrorResponse(
