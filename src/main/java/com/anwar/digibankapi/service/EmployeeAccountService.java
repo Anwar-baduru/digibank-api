@@ -9,12 +9,13 @@ import com.anwar.digibankapi.util.AccountNumberGenerator;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.List;
-
+@Service
 public class EmployeeAccountService {
 
     private final JdbcTemplate  jdbcTemplate;
