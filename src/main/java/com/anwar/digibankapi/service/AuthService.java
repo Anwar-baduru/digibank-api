@@ -1,9 +1,6 @@
 package com.anwar.digibankapi.service;
 
-import com.anwar.digibankapi.dto.AuthResponse;
-import com.anwar.digibankapi.dto.ClientSignupRequest;
-import com.anwar.digibankapi.dto.EmployeeSignupRequest;
-import com.anwar.digibankapi.dto.LoginRequest;
+import com.anwar.digibankapi.dto.*;
 import com.anwar.digibankapi.exception.DuplicateResourceException;
 import com.anwar.digibankapi.exception.InvalidOperationException;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
@@ -92,23 +89,62 @@ public class AuthService {
         return String.format("Emp%02d", lastNum + 1);
     }
 
+    // client signup step 1:
+    // to verify if login details already exists or not
+    public ClientAccountVerifyResponse verifyClientAccount(ClientAccountVerifyRequest request)
+    {
+        String cleanAccNumber = request.accountNumber().trim();
+
+        ensureNoExistingCredentials(cleanAccNumber);
+        ClientContact client = fetchClientContact(cleanAccNumber);
+
+        // In future real SMS OTP provider or sending OTP to registered mobile number logic will be added here
+
+        String maskedPhone = maskPhone(client.phoneNumber());
+        return new ClientAccountVerifyResponse(
+                cleanAccNumber,
+                client.name(),
+                maskedPhone,
+                "Account verified. Enter the OTP sent to registered mobile " + maskedPhone + "."
+        );
+    }
+
+    // client signup step 2:
+    public ClientOtpVerifyResponse verifyClientOtp(ClientOtpVerifyRequest request)
+    {
+        String cleanAccNumber = request.accountNumber().trim();
+
+        ensureNoExistingCredentials(cleanAccNumber); // Re-checks client credentials (if in case someone registered in between the signup process).
+        fetchClientContact(cleanAccNumber); // confirms account still exists in client details
+        verifyOtp(request.otp());
+
+        return new ClientOtpVerifyResponse(
+                cleanAccNumber,
+                request.otp(),
+                "OTP verified successfully. Please set your password and 6-digit PIN."
+        );
+    }
+
+    // client signup step 3:
     @Transactional
     public AuthResponse registerClient(ClientSignupRequest request)
     {
-        String clientName = verifyAccountAndPhoneNumber(request.accountNumber(),request.phoneNumber());
+        String cleanAccNumber = request.accountNumber().trim();
 
-        // otp verification call need to be done here
+        ensureNoExistingCredentials(cleanAccNumber); // Re-checks client credentials (if in case someone registered in between the signup process).
+        ClientContact client = fetchClientContact(cleanAccNumber); // confirms account still exists in client details and also use for client name
+        verifyOtp(request.otp()); // prevents calling /signup with a bad/missing OTP
 
         String encodedPassword = passwordEncoder.encode(request.password());
         String encodedPin = passwordEncoder.encode(request.pin());
         String role = "ROLE_USER";
 
         String sql = "INSERT INTO client_credentials (account_number, client_password_hash, pin_hash, role) VALUES (?, ?, ?, ?)";
-        jdbcTemplate.update(sql, request.accountNumber().trim(), encodedPassword, encodedPin, role);
+        jdbcTemplate.update(sql, cleanAccNumber, encodedPassword, encodedPin, role);
 
         return new AuthResponse(
-                request.accountNumber().trim(),
-                clientName,
+                cleanAccNumber,
+                client.name(),
                 role,
                 "Online banking registration successful for account " + request.accountNumber() + ". Please login."
         );
@@ -117,39 +153,44 @@ public class AuthService {
 
     private record ClientContact(String name, String phoneNumber) {}
 
-    private String verifyAccountAndPhoneNumber(String accountNumber,String phoneNumber) {
+    private ClientContact fetchClientContact(String accountNumber) {
+        String sql = "SELECT client_name, client_phone_number FROM client_details WHERE account_number = ?";
+        RowMapper<ClientContact> mapper = (rs, rowNum) -> new ClientContact(
+                rs.getString("client_name"),
+                rs.getString("client_phone_number")
+        );
+        try {
+            return jdbcTemplate.queryForObject(sql, mapper, accountNumber.trim());
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Invalid account number. Couldn’t find this account.");
+        }
+    }
 
-        // Prevent duplicate online registration for the same account
-        Integer existingCount = jdbcTemplate.queryForObject(
+    private void ensureNoExistingCredentials(String accountNumber) {
+        Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM client_credentials WHERE account_number = ?",
                 Integer.class,
                 accountNumber.trim()
         );
-        if (existingCount != null && existingCount > 0) {
+        if (count != null && count > 0)
+        {
             throw new DuplicateResourceException("It looks like a login profile already exists for account " + accountNumber + ". Please sign in instead.");
         }
+    }
 
-        // to verify if the particular phone number is connected to the particular account
-        String sql = "SELECT client_name, client_phone_number FROM client_details WHERE account_number = ?";
-
-        RowMapper<ClientContact> rowMapper = (rs, rowNum) -> new ClientContact(
-                rs.getString("client_name"),
-                rs.getString("client_phone_number")
-        );
-
-        try{
-            ClientContact client = jdbcTemplate.queryForObject(sql, rowMapper, accountNumber.trim());
-
-            if (!client.phoneNumber().equals(phoneNumber.trim()))
-            {
-                throw new InvalidOperationException("Incorrect account number or phone number.");
-            }
-            return client.name();
-        }catch (EmptyResultDataAccessException ex)
+    private void verifyOtp(String otp) {
+        if (otp == null || !defaultOtp.equals(otp.trim()))
         {
-            throw new ResourceNotFoundException("Invalid account number.Couldn’t find this account");
+            throw new InvalidOperationException("Invalid OTP entered. Please check and try again.");
         }
+    }
 
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() < 4)
+        {
+            return "****";
+        }
+        return "*".repeat(phone.length() - 4) + phone.substring(phone.length() - 4);
     }
 
     // UNIFIED LOGIN (Checks Employee first, then Client)
