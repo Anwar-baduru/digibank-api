@@ -9,6 +9,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+
 
 @RestController
 @RequestMapping("/api/client")
@@ -20,19 +22,19 @@ public class ClientController {
         this.clientService = clientService;
     }
 
-    @GetMapping("/{accountNumber}/balance")
-    public ResponseEntity<BalanceResponse> checkBalance(@PathVariable String accountNumber) {
-        return ResponseEntity.ok(clientService.getBalance(accountNumber));
+    @GetMapping("/balance")
+    public ResponseEntity<BalanceResponse> checkBalance(Principal principal) {
+        return ResponseEntity.ok(clientService.getBalance(principal.getName()));
     }
 
     @PostMapping("/transfer")
-    public ResponseEntity<TransferResponse> transferAmount(@Valid @RequestBody TransferRequest request) {
-        return ResponseEntity.ok(clientService.transferAmount(request));
+    public ResponseEntity<TransferResponse> transferAmount(@Valid @RequestBody TransferRequest request, Principal principal) {
+        return ResponseEntity.ok(clientService.transferAmount(request, principal.getName()));
     }
 
-    @GetMapping("/{accountNumber}/statement")
-    public ResponseEntity<MiniStatementResponse> getMiniStatement(@PathVariable String accountNumber) {
-        return ResponseEntity.ok(clientService.getMiniStatement(accountNumber));
+    @GetMapping("/statement")
+    public ResponseEntity<MiniStatementResponse> getMiniStatement(Principal principal) {
+        return ResponseEntity.ok(clientService.getMiniStatement(principal.getName()));
     }
 
 }

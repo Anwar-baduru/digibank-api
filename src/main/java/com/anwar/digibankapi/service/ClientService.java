@@ -11,7 +11,7 @@ import com.anwar.digibankapi.model.TransactionInfo;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +23,7 @@ import java.util.List;
 public class ClientService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final PasswordEncoder passwordEncoder;
 
     // helper record to store the fetched result set of balance enquiry
     private record AccountBalanceInfo(String accountType, BigDecimal balanceAmount) {}
@@ -50,8 +50,9 @@ public class ClientService {
         );
     };
 
-    public ClientService(JdbcTemplate jdbcTemplate) {
+    public ClientService(JdbcTemplate jdbcTemplate, PasswordEncoder passwordEncoder) {
         this.jdbcTemplate = jdbcTemplate;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public BalanceResponse getBalance(String accountNumber)
@@ -76,10 +77,10 @@ public class ClientService {
 
     // @Transactional handles rollback automatically if any failure occurs
     @Transactional
-    public TransferResponse transferAmount(TransferRequest request)
+    public TransferResponse transferAmount(TransferRequest request, String authenticatedAccountNumber)
     {
 
-        String senderAcc = request.senderAccountNumber().trim();
+        String senderAcc = authenticatedAccountNumber.trim();
         String receiverAcc = request.receiverAccountNumber().trim();
         BigDecimal amount = request.amount();
 
