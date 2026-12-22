@@ -4,23 +4,36 @@ import com.anwar.digibankapi.dto.*;
 import com.anwar.digibankapi.exception.DuplicateResourceException;
 import com.anwar.digibankapi.exception.InvalidOperationException;
 import com.anwar.digibankapi.exception.ResourceNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Map;
+
 
 @Service
 public class AuthService {
 
     private final JdbcTemplate jdbcTemplate;
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final SecurityContextHolderStrategy securityContextHolderStrategy;
+    private final SecurityContextRepository securityContextRepository;
 
     @Value("${digibank.manager.security-key}")
     private String managerSecurityKey;
@@ -28,8 +41,17 @@ public class AuthService {
     @Value("${digibank.otp.default}")
     private String defaultOtp;
 
-    public AuthService(JdbcTemplate jdbcTemplate) {
+    public AuthService(
+            JdbcTemplate jdbcTemplate,
+            PasswordEncoder passwordEncoder,
+            AuthenticationManager authenticationManager,
+            SecurityContextHolderStrategy securityContextHolderStrategy,
+            SecurityContextRepository securityContextRepository) {
         this.jdbcTemplate = jdbcTemplate;
+        this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
+        this.securityContextHolderStrategy = securityContextHolderStrategy;
+        this.securityContextRepository = securityContextRepository;
     }
 
     @Transactional
@@ -194,54 +216,52 @@ public class AuthService {
     }
 
     // UNIFIED LOGIN (Checks Employee first, then Client)
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+
         String userId = request.userId().trim();
 
-        // Check Employee Credentials
-        String empSql = """
-                SELECT ec.employee_id, ec.emp_password_hash, ec.role, ed.employee_name
-                FROM employee_credentials ec
-                JOIN employee_details ed ON ec.employee_id = ed.employee_id
-                WHERE LOWER(ec.employee_id) = LOWER(?)
-                """;
-        List<Map<String,Object>> empRows = jdbcTemplate.queryForList(empSql, userId);
-        if (!empRows.isEmpty()) {
-            Map<String, Object> emp = empRows.get(0);
-            String storedHash = (String) emp.get("emp_password_hash");
-            if (!passwordEncoder.matches(request.password(), storedHash)) {
-                throw new InvalidOperationException("Invalid Employee ID or Password.");
-            }
-            return new AuthResponse(
-                    (String) emp.get("employee_id"),
-                    (String) emp.get("employee_name"),
-                    (String) emp.get("role"),
-                    "Employee login successful."
-            );
+        Authentication authentication;
+
+        try {
+            authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(userId,request.password()));
+        }catch (AuthenticationException ex) {
+            throw new InvalidOperationException("Invalid User ID or Password.");
         }
 
-        // Check Client Credentials
-        String clientSql = """
-                SELECT cc.account_number, cc.client_password_hash, cc.role, cd.client_name
-                FROM client_credentials cc
-                JOIN client_details cd ON cc.account_number = cd.account_number
-                WHERE cc.account_number = ?
-                """;
-        List<Map<String,Object>> clientRows = jdbcTemplate.queryForList(clientSql, userId);
-        if (!clientRows.isEmpty()) {
-            Map<String, Object> client = clientRows.get(0);
-            String storedHash = (String) client.get("client_password_hash");
-            if (!passwordEncoder.matches(request.password(), storedHash)) {
-                throw new InvalidOperationException("Invalid Account Number or Password.");
-            }
-            return new AuthResponse(
-                    (String) client.get("account_number"),
-                    (String) client.get("client_name"),
-                    (String) client.get("role"),
-                    "Client login successful."
-            );
-        }
+        SecurityContext context = securityContextHolderStrategy.createEmptyContext();
+        context.setAuthentication(authentication);
+        securityContextHolderStrategy.setContext(context);
+        securityContextRepository.saveContext(context, httpRequest, httpResponse);
 
-        throw new InvalidOperationException("Invalid User ID or Password.");
+        String principalName = authentication.getName();
+        String role = authentication.getAuthorities().stream()
+                .findFirst()
+                .map(GrantedAuthority::getAuthority)
+                .orElse("ROLE_USER");
+
+        String displayName = getDisplayName(principalName, role);
+        String message = ("ROLE_STAFF".equals(role)) ? "Employee login successful." : "Client login successful.";
+
+        return new AuthResponse(principalName, displayName, role, message);
+    }
+
+    private String getDisplayName(String principalName, String role) {
+
+        if("ROLE_STAFF".equals(role))
+        {
+            List<String> names = jdbcTemplate.queryForList(
+                    "SELECT employee_name FROM employee_details WHERE LOWER(employee_id) = LOWER(?)",
+                    String.class,
+                    principalName
+            );
+            return names.isEmpty() ? principalName : names.get(0);
+        }
+        List<String> names = jdbcTemplate.queryForList(
+                "SELECT client_name FROM client_details WHERE account_number = ?",
+                String.class,
+                principalName
+        );
+        return names.isEmpty() ? principalName : names.get(0);
     }
 
 }
