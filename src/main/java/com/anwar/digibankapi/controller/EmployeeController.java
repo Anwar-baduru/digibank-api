@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 
@@ -39,8 +40,8 @@ public class EmployeeController {
     }
 
     @PostMapping("/accounts")
-    public ResponseEntity<ClientAccount> openAccount(@Valid @RequestBody OpenAccountRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(accountService.openAccount(request));
+    public ResponseEntity<ClientAccount> openAccount(@Valid @RequestBody OpenAccountRequest request, Principal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(accountService.openAccount(request, principal.getName()));
     }
 
     @GetMapping("/accounts/{accountNumber}")

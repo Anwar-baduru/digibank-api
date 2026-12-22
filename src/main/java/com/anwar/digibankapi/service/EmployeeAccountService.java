@@ -43,17 +43,19 @@ public class EmployeeAccountService {
 
     // to open new client account(savings/current/business)
     @Transactional
-    public ClientAccount openAccount(OpenAccountRequest request)
+    public ClientAccount openAccount(OpenAccountRequest request, String authenticatedEmployeeId)
     {
+        String creatorId = authenticatedEmployeeId.trim();
+
         // verifying employee id existence before assigning it to created by column
         Integer empCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM employee_details WHERE LOWER(employee_id) = LOWER(?)",
                 Integer.class,
-                request.createdBy().trim()
+                creatorId
         );
         if (empCount == null || empCount == 0)
         {
-            throw new ResourceNotFoundException("Employee ID '" + request.createdBy() + "' not found.");
+            throw new ResourceNotFoundException("Employee ID '" + creatorId + "' not found.");
         }
 
         String accountNumber = accountNumberGenerator.generateAccountNumber(
@@ -77,7 +79,7 @@ public class EmployeeAccountService {
                 normalizedAddress,
                 normalizedType,
                 request.initialDeposit(),
-                request.createdBy().trim()
+                creatorId
         );
 
         String ledgerSql = "INSERT INTO transaction_ledger (account_number, transaction_details) VALUES (?, ?)";

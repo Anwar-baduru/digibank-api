@@ -30,8 +30,6 @@ public record OpenAccountRequest(
 
         @NotNull(message = "Initial deposit is required")
         @DecimalMin(value = "0.00", message = "Initial deposit cannot be negative")
-        BigDecimal initialDeposit,
+        BigDecimal initialDeposit
 
-        @NotBlank(message = "Employee ID (createdBy) is required")
-        String createdBy
 ) {}
